@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sealed Theme — a 75-second practice game for OpenGame Fest #1</title>
+<meta name="description" content="Catch the gold seals. Dodge the spoilers. A free 75-second browser practice game built while the OpenGame Fest #1 theme is still sealed. No account, no download.">
+<meta property="og:title" content="Sealed Theme">
+<meta property="og:description" content="Catch the gold seals. Dodge the spoilers. 75 seconds, guest play, share card.">
+<meta property="og:image" content="assets/share-card.png">
+<link rel="icon" href="assets/logo.png">
+<style>
+  :root{
+    --ink:#14213d; --night:#0d1830; --night2:#12244a; --paper:#f6ecd7; --gold:#f2b33d;
+    --gold2:#ffd97a; --coral:#e4572e; --teal:#2a9d8f; --cream:#fff8ea;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--night);color:var(--cream);
+    font-family:ui-rounded,"Avenir Next","Trebuchet MS",system-ui,sans-serif;overflow:hidden}
+  #wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--ink);
+    border-bottom:3px solid var(--gold);z-index:5}
+  header img{width:42px;height:42px;border-radius:50%;box-shadow:0 3px 0 rgba(0,0,0,.45)}
+  header h1{font-size:20px;margin:0;letter-spacing:.4px}
+  header h1 span{color:var(--gold2)}
+  header p{margin:0;font-size:12px;opacity:.82}
+  .spacer{flex:1}
+  .pill{background:var(--paper);color:var(--ink);font-weight:800;border-radius:999px;
+    padding:5px 11px;font-size:13px;border:2px solid var(--ink);box-shadow:0 3px 0 rgba(0,0,0,.4);
+    font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pill b{color:var(--coral)}
+  button{font:inherit;font-weight:800;cursor:pointer;border:3px solid var(--ink);border-radius:14px;
+    background:var(--gold);color:var(--ink);padding:10px 18px;box-shadow:0 5px 0 rgba(0,0,0,.45);
+    transition:transform .08s, box-shadow .08s}
+  button:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.45)}
+  button.ghost{background:var(--paper)}
+  button.small{padding:6px 12px;border-radius:999px;font-size:13px}
+  #stage{position:relative;flex:1;min-height:0}
+  canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    padding:16px;z-index:4}
+  .card{background:var(--paper);color:var(--ink);max-width:520px;width:100%;border:4px solid var(--ink);
+    border-radius:22px;box-shadow:10px 12px 0 rgba(0,0,0,.45);padding:22px 22px 18px;text-align:center}
+  .card h2{margin:2px 0 4px;font-size:clamp(30px,7vw,46px);line-height:1.02}
+  .card h2 em{font-style:normal;color:var(--coral)}
+  .card p{margin:8px 0;font-size:15px;line-height:1.45}
+  .how{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+  .how div{background:var(--cream);border:2px solid var(--ink);border-radius:14px;padding:8px 10px;
+    font-size:13px;font-weight:700;min-width:118px}
+  .how .big{font-size:22px;display:block}
+  .note{font-size:12px;opacity:.75}
+  .hidden{display:none !important}
+  #grade{font-size:64px;font-weight:900;color:var(--coral);line-height:1}
+  .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+  footer{padding:7px 14px;background:var(--ink);font-size:12px;display:flex;gap:10px;
+    align-items:center;flex-wrap:wrap;z-index:5}
+  footer a{color:var(--gold2)}
+  @media (max-width:640px){
+    header{gap:6px;padding:8px 8px} header p{display:none} header img{width:34px;height:34px}
+    header h1{font-size:15px;white-space:nowrap} .pill{font-size:11px;padding:4px 7px}
+    #btn-sound{display:none} footer{font-size:11px;padding:6px 8px}
+  }
+  @media (prefers-reduced-motion:reduce){ button{transition:none} }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <img src="assets/logo.png" alt="Sealed Theme gold coin logo">
+    <div>
+      <h1>SEALED <span>THEME</span></h1>
+      <p>Catch the gold seals. Dodge the spoilers.</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="pill" id="hud-score">Score <b>0</b></div>
+    <div class="pill" id="hud-time">75s</div>
+    <div class="pill" id="hud-lives" aria-label="lives">♥♥♥</div>
+    <button class="small ghost" id="btn-sound" aria-pressed="false">Sound: off</button>
+  </header>
+
+  <div id="stage">
+    <canvas id="game" aria-label="Sealed Theme game canvas. Move with mouse, arrow keys, or touch drag."></canvas>
+
+    <div class="overlay" id="screen-start">
+      <div class="card">
+        <h2>The theme is <em>sealed.</em><br>Catch it anyway.</h2>
+        <p>Gold seals are falling from the night sky. Keep your lantern under them for
+           <b>75 seconds</b> — and whatever you do, don't catch a spoiler.</p>
+        <div class="how">
+          <div><span class="big">🟡</span>Seal = 20 pts<br>streaks multiply</div>
+          <div><span class="big">★</span>Star = 50 pts<br>rare, fast</div>
+          <div><span class="big">✖</span>Spoiler = −1 life<br>dodge it</div>
+        </div>
+        <button id="btn-play">▶ Play — guest, no account</button>
+        <p class="note">Mouse / ← → / drag to move · Space = dash · P = pause<br>
+        Practice game for OpenGame Fest #1 (theme reveals 4 Jan 2027, 9:00am PT).
+        A game made before the open cannot enter — this one is for learning the tools.</p>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="screen-end">
+      <div class="card">
+        <div id="grade">S</div>
+        <h2 id="end-title">Theme Whisperer</h2>
+        <p id="end-stats"></p>
+        <div class="row">
+          <button id="btn-again">↻ Play again</button>
+          <button class="ghost" id="btn-share">⬇ Share card (PNG)</button>
+        </div>
+        <p class="note" id="end-best"></p>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="screen-pause">
+      <div class="card">
+        <h2>Paused</h2>
+        <p>The seals wait for no one. Well — except now.</p>
+        <button id="btn-resume">Resume</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Free practice build · honest simulation, no prizes, no tracking, no ads</span>
+    <span class="spacer"></span>
+    <a href="https://opengame.io/fest/1" target="_blank" rel="noopener">OpenGame Fest #1 — official page</a>
+    <span>Best: <b id="best">0</b></span>
+  </footer>
+</div>
+
+<script src="game-logic.js"></script>
+<script>
+'use strict';
+const L = window.GameLogic;
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const $ = id => document.getElementById(id);
+const RUN_SECONDS = 75;
+
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const r = canvas.parentElement.getBoundingClientRect();
+  W = Math.max(320, r.width); H = Math.max(320, r.height);
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize); resize();
+
+// Decorative fixed stars (seeded, so the sky is stable between frames).
+const skyRng = L.createRng(20270104);
+const skyStars = Array.from({ length: 110 }, () => ({ x: skyRng(), y: skyRng() * 0.85, r: 0.6 + skyRng() * 1.7, tw: skyRng() * 6.28 }));
+
+let mode = 'start'; // start | play | pause | end
+let state = L.initialState();
+let items = [], particles = [], floaters = [];
+let player = { x: 0.5, vx: 0, dash: 0 };
+let keys = {}, pointerX = null;
+let elapsed = 0, spawnTimer = 0, shake = 0, flash = 0, lastTs = 0;
+let rng = L.createRng((Date.now() % 2147483647) || 1);
+let best = Number(localStorage.getItem('sealed-theme-best') || 0);
+$('best').textContent = best;
+
+// --- optional synth sound, muted by default ---
+let audio = null, soundOn = false;
+$('btn-sound').addEventListener('click', () => {
+  soundOn = !soundOn;
+  $('btn-sound').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
+  $('btn-sound').setAttribute('aria-pressed', String(soundOn));
+  if (soundOn && !audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+});
+function blip(freq, dur, type) {
+  if (!soundOn || !audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type || 'sine'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.12, audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+}
+
+function hud() {
+  $('hud-score').innerHTML = 'Score <b>' + state.score + '</b>' +
+    (state.streak >= 5 ? ' ×' + L.multiplierFor(state.streak) : '');
+  $('hud-time').textContent = Math.max(0, Math.ceil(RUN_SECONDS - elapsed)) + 's';
+  $('hud-lives').textContent = '♥'.repeat(Math.max(0, state.lives)) + '♡'.repeat(Math.max(0, 3 - state.lives));
+}
+
+function start() {
+  state = L.initialState(); items = []; particles = []; floaters = [];
+  elapsed = 0; spawnTimer = 0; shake = 0; flash = 0;
+  player = { x: 0.5, vx: 0, dash: 0 };
+  rng = L.createRng((Date.now() % 2147483647) || 1);
+  mode = 'play';
+  $('screen-start').classList.add('hidden');
+  $('screen-end').classList.add('hidden');
+  $('screen-pause').classList.add('hidden');
+  hud();
+}
+function end() {
+  mode = 'end';
+  const g = L.gradeFor(state.score);
+  $('grade').textContent = g.grade;
+  $('end-title').textContent = g.label;
+  $('end-stats').innerHTML =
+    '<b>' + state.score + ' pts</b> · caught ' + state.caught + ' · best streak ' + state.bestStreak +
+    ' · spoiled ' + state.spoiled + ' · missed ' + state.missed;
+  if (state.score > best) { best = state.score; localStorage.setItem('sealed-theme-best', String(best)); $('best').textContent = best; }
+  $('end-best').textContent = 'Your best on this device: ' + best + '. The real Fest theme drops 4 Jan 2027, 9:00am PT — this practice score buys nothing, and that is stated plainly.';
+  $('screen-end').classList.remove('hidden');
+  blip(660, 0.25, 'triangle'); setTimeout(() => blip(880, 0.3, 'triangle'), 140);
+}
+
+$('btn-play').addEventListener('click', start);
+$('btn-again').addEventListener('click', start);
+$('btn-resume').addEventListener('click', () => { mode = 'play'; $('screen-pause').classList.add('hidden'); });
+
+window.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.key === ' ' && mode === 'play') { player.dash = 0.18; e.preventDefault(); }
+  if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && mode === 'play') {
+    mode = 'pause'; $('screen-pause').classList.remove('hidden');
+  } else if ((e.key === 'p' || e.key === 'P') && mode === 'pause') {
+    mode = 'play'; $('screen-pause').classList.add('hidden');
+  }
+  if (e.key === 'Enter' && mode !== 'play') start();
+});
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+canvas.addEventListener('pointermove', e => {
+  const r = canvas.getBoundingClientRect();
+  pointerX = (e.clientX - r.left) / r.width;
+});
+canvas.addEventListener('pointerdown', e => {
+  const r = canvas.getBoundingClientRect();
+  pointerX = (e.clientX - r.left) / r.width;
+  if (mode === 'play' && e.pointerType === 'touch') player.dash = 0.12;
+});
+
+function spawn() {
+  const kind = L.spawnKind(rng(), elapsed);
+  items.push({
+    kind, x: 0.06 + rng() * 0.88, y: -30,
+    r: kind === 'star' ? 15 : 19,
+    vy: L.difficultyAt(elapsed).fallSpeed * (0.85 + rng() * 0.4) * (kind === 'star' ? 1.35 : 1),
+    sway: rng() * 6.28, spin: (rng() - 0.5) * 2,
+  });
+}
+
+function burst(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = rng() * 6.28, sp = 60 + rng() * 220;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, life: 0.55, color, r: 2 + rng() * 3 });
+  }
+}
+function floater(x, y, text, color) { floaters.push({ x, y, text, color, life: 0.9 }); }
+
+function update(dt) {
+  if (mode !== 'play') return;
+  elapsed += dt;
+  if (elapsed >= RUN_SECONDS || state.over) { hud(); end(); return; }
+
+  // movement: pointer wins, else keys; dash multiplies speed
+  const dashMul = player.dash > 0 ? 2.1 : 1;
+  player.dash = Math.max(0, player.dash - dt);
+  if (pointerX !== null && !keys['ArrowLeft'] && !keys['ArrowRight'] && !keys['a'] && !keys['d']) {
+    player.x += (pointerX - player.x) * Math.min(1, dt * 14 * dashMul);
+  } else {
+    const dir = (keys['ArrowRight'] || keys['d'] ? 1 : 0) - (keys['ArrowLeft'] || keys['a'] ? 1 : 0);
+    player.x = L.clamp(player.x + dir * dt * 0.85 * dashMul, 0.04, 0.96);
+    if (dir !== 0) pointerX = null;
+  }
+  player.x = L.clamp(player.x, 0.04, 0.96);
+
+  spawnTimer -= dt * 1000;
+  if (spawnTimer <= 0) { spawn(); spawnTimer = L.difficultyAt(elapsed).spawnEveryMs * (0.8 + rng() * 0.45); }
+
+  const catcher = { x: player.x * W, y: H - 64, r: 34 };
+  const scale = H / 800;
+  items = items.filter(it => {
+    it.y += it.vy * scale * dt;
+    it.sway += dt * 2.2;
+    const ix = it.x * W + Math.sin(it.sway) * 14;
+    if (L.collides({ x: ix, y: it.y, r: it.r }, catcher)) {
+      if (it.kind === 'spoiler') {
+        state = L.applyEvent(state, 'catch-spoiler');
+        shake = 0.35; flash = 0.25; burst(ix, it.y, '#e4572e', 22);
+        floater(ix, it.y - 26, 'SPOILED! −1 ♥', '#ff9d7a'); blip(140, 0.3, 'sawtooth');
+      } else {
+        const before = state.score;
+        state = L.applyEvent(state, it.kind === 'star' ? 'catch-star' : 'catch-seal');
+        burst(ix, it.y, it.kind === 'star' ? '#fff3c4' : '#f2b33d', 14);
+        floater(ix, it.y - 26, '+' + (state.score - before), '#ffd97a');
+        blip(it.kind === 'star' ? 990 : 620 + L.multiplierFor(state.streak) * 60, 0.12, 'triangle');
+      }
+      hud(); return false;
+    }
+    if (it.y > H + 40) {
+      if (it.kind === 'seal') { state = L.applyEvent(state, 'miss-seal'); floater(ix, H - 30, 'missed', '#9fb4d8'); hud(); }
+      else if (it.kind === 'spoiler') state = L.applyEvent(state, 'miss-spoiler');
+      else state = L.applyEvent(state, 'miss-star');
+      return false;
+    }
+    return true;
+  });
+
+  particles = particles.filter(p => { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * dt; return p.life > 0; });
+  floaters = floaters.filter(f => { f.life -= dt; f.y -= 46 * dt; return f.life > 0; });
+  shake = Math.max(0, shake - dt); flash = Math.max(0, flash - dt);
+  hud();
+}
+
+function drawSeal(x, y, r, t) {
+  ctx.save(); ctx.translate(x, y);
+  const squish = 1 + Math.sin(t * 6 + x) * 0.05; ctx.scale(squish, 2 - squish > 1.1 ? 1 : 1 / squish);
+  const grad = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.15, 0, 0, r);
+  grad.addColorStop(0, '#ffe9a8'); grad.addColorStop(0.55, '#f2b33d'); grad.addColorStop(1, '#c47f16');
+  ctx.fillStyle = grad; ctx.strokeStyle = '#7a4d08'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.29); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(122,77,8,.65)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, 6.29); ctx.stroke();
+  ctx.fillStyle = '#7a4d08'; ctx.font = '900 ' + r + 'px Georgia,serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', 0, 1);
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  ctx.beginPath(); ctx.ellipse(-r * 0.38, -r * 0.48, r * 0.28, r * 0.14, -0.6, 0, 6.29); ctx.fill();
+  ctx.restore();
+}
+function drawStar(x, y, r, t) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 3 + x) * 0.35);
+  ctx.fillStyle = '#fff3c4'; ctx.strokeStyle = '#c47f16'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 ? r * 0.45 : r, a = -Math.PI / 2 + i * Math.PI / 5;
+    ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+}
+function drawSpoiler(x, y, r, t) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(t * 1.6 + x);
+  ctx.fillStyle = '#e4572e'; ctx.strokeStyle = '#5c1d0a'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const rad = i % 2 ? r * 0.72 : r * 1.12, a = i * Math.PI / 8;
+    ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.rotate(-(t * 1.6 + x));
+  ctx.strokeStyle = '#fff8ea'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.38, -r * 0.38); ctx.lineTo(r * 0.38, r * 0.38);
+  ctx.moveTo(r * 0.38, -r * 0.38); ctx.lineTo(-r * 0.38, r * 0.38); ctx.stroke();
+  ctx.restore();
+}
+function drawLantern(x, y, t) {
+  // glow
+  const glow = ctx.createRadialGradient(x, y, 6, x, y, 130);
+  glow.addColorStop(0, 'rgba(255,217,122,.55)'); glow.addColorStop(1, 'rgba(255,217,122,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, 130, 0, 6.29); ctx.fill();
+  // basket / lantern body
+  ctx.save(); ctx.translate(x, y + Math.sin(t * 3) * 2);
+  ctx.strokeStyle = '#f6ecd7'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, -14, 26, Math.PI, 0); ctx.stroke();
+  ctx.fillStyle = '#f6ecd7'; ctx.strokeStyle = '#14213d'; ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-40, -14); ctx.lineTo(40, -14); ctx.lineTo(28, 26); ctx.quadraticCurveTo(0, 36, -28, 26);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#f2b33d'; ctx.fillRect(-40, -14, 80, 10);
+  ctx.strokeRect(-40, -14, 80, 10);
+  // flame seal inside
+  drawSeal(0, 8, 13, t);
+  ctx.restore();
+}
+
+function draw(ts) {
+  const t = ts / 1000;
+  ctx.save();
+  if (shake > 0) ctx.translate((rng() - 0.5) * 14 * shake * 3, (rng() - 0.5) * 10 * shake * 3);
+  // night sky: flat bands, no generic gradient wash
+  ctx.fillStyle = '#0d1830'; ctx.fillRect(-20, -20, W + 40, H + 40);
+  ctx.fillStyle = '#12244a'; ctx.fillRect(-20, H * 0.55, W + 40, H * 0.45 + 20);
+  // moon
+  ctx.fillStyle = '#f6ecd7'; ctx.beginPath(); ctx.arc(W - 84, 78, 34, 0, 6.29); ctx.fill();
+  ctx.fillStyle = '#0d1830'; ctx.beginPath(); ctx.arc(W - 66, 66, 30, 0, 6.29); ctx.fill();
+  // stars
+  for (const s of skyStars) {
+    ctx.globalAlpha = 0.45 + 0.55 * Math.abs(Math.sin(t * 1.4 + s.tw));
+    ctx.fillStyle = '#fff8ea';
+    ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // rooftops silhouette
+  ctx.fillStyle = '#081020';
+  const base = H - 18;
+  for (let i = 0; i < 9; i++) {
+    const bw = W / 8, bh = 26 + ((i * 37) % 44);
+    ctx.fillRect(i * bw - 6, base - bh, bw - 8, bh + 20);
+    ctx.beginPath();
+    ctx.moveTo(i * bw - 10, base - bh); ctx.lineTo(i * bw + bw / 2 - 6, base - bh - 20); ctx.lineTo(i * bw + bw - 2, base - bh);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#081020'; ctx.fillRect(-20, base, W + 40, 40);
+  // lit windows
+  ctx.fillStyle = 'rgba(242,179,61,.85)';
+  for (let i = 0; i < 26; i++) {
+    const wx = ((i * 173) % 997) / 997 * W, wy = base - 14 - ((i * 61) % 52);
+    if (Math.sin(t * 0.7 + i * 2.3) > -0.85) ctx.fillRect(wx, wy, 5, 7);
+  }
+  // items
+  for (const it of items) {
+    const ix = it.x * W + Math.sin(it.sway) * 14;
+    if (it.kind === 'seal') drawSeal(ix, it.y, it.r, t);
+    else if (it.kind === 'star') drawStar(ix, it.y, it.r, t);
+    else drawSpoiler(ix, it.y, it.r, t);
+  }
+  drawLantern(player.x * W, H - 64, t);
+  // particles + floaters
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life * 1.8); ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.font = '900 19px ui-rounded,system-ui,sans-serif'; ctx.textAlign = 'center';
+  for (const f of floaters) {
+    ctx.globalAlpha = Math.min(1, f.life * 1.6);
+    ctx.lineWidth = 4; ctx.strokeStyle = '#14213d'; ctx.strokeText(f.text, f.x, f.y);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+  if (flash > 0) { ctx.fillStyle = 'rgba(228,87,46,' + (flash * 0.9) + ')'; ctx.fillRect(-20, -20, W + 40, H + 40); }
+  // streak banner
+  if (mode === 'play' && state.streak >= 5) {
+    ctx.font = '900 22px ui-rounded,system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.lineWidth = 5; ctx.strokeStyle = '#14213d';
+    const msg = 'STREAK ' + state.streak + ' · ×' + L.multiplierFor(state.streak);
+    ctx.strokeText(msg, W / 2, 44); ctx.fillStyle = '#ffd97a'; ctx.fillText(msg, W / 2, 44);
+  }
+  ctx.restore();
+}
+
+function frame(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+  lastTs = ts;
+  update(dt); draw(ts);
+  requestAnimationFrame(frame);
+}
+hud();
+requestAnimationFrame(frame);
+// ?demo=1 : disclosed bot demo for screenshots/showcase capture (not a score submission).
+if (new URLSearchParams(location.search).has('demo')) {
+  document.querySelector('footer span').textContent += ' · DEMO BOT ON';
+  start();
+  for (let i = 0; i < 10; i++) { spawn(); const it = items[items.length-1]; it.y = 40 + i * (H / 12); }
+  setInterval(() => {
+    const targets = items.filter(i => i.kind !== 'spoiler').sort((a,b) => b.y - a.y);
+    if (targets.length) pointerX = targets[0].x;
+  }, 120);
+}
+
+// --- share card PNG (generated locally, nothing uploaded) ---
+$('btn-share').addEventListener('click', () => {
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 630;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0d1830'; g.fillRect(0, 0, 1200, 630);
+  g.fillStyle = '#12244a'; g.fillRect(0, 380, 1200, 250);
+  const sr = L.createRng(99);
+  g.fillStyle = '#fff8ea';
+  for (let i = 0; i < 130; i++) { g.globalAlpha = 0.3 + sr() * 0.7; g.beginPath(); g.arc(sr() * 1200, sr() * 420, 1 + sr() * 2, 0, 6.29); g.fill(); }
+  g.globalAlpha = 1;
+  // big coin
+  const grad = g.createRadialGradient(300, 220, 30, 340, 270, 170);
+  grad.addColorStop(0, '#ffe9a8'); grad.addColorStop(0.55, '#f2b33d'); grad.addColorStop(1, '#c47f16');
+  g.fillStyle = grad; g.strokeStyle = '#7a4d08'; g.lineWidth = 8;
+  g.beginPath(); g.arc(340, 270, 160, 0, 6.29); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(122,77,8,.65)'; g.lineWidth = 5;
+  g.beginPath(); g.arc(340, 270, 116, 0, 6.29); g.stroke();
+  g.fillStyle = '#7a4d08'; g.font = '900 190px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('?', 340, 282);
+  g.fillStyle = 'rgba(255,255,255,.7)';
+  g.beginPath(); g.ellipse(278, 182, 52, 24, -0.6, 0, 6.29); g.fill();
+  const grade = L.gradeFor(state.score);
+  g.textAlign = 'left'; g.fillStyle = '#fff8ea';
+  g.font = '900 74px ui-rounded,system-ui,sans-serif'; g.fillText('SEALED THEME', 560, 190);
+  g.fillStyle = '#ffd97a'; g.font = '900 96px ui-rounded,system-ui,sans-serif';
+  g.fillText(state.score + ' pts', 560, 300);
+  g.fillStyle = '#fff8ea'; g.font = '700 40px ui-rounded,system-ui,sans-serif';
+  g.fillText('Grade ' + grade.grade + ' · ' + grade.label, 560, 375);
+  g.font = '600 32px ui-rounded,system-ui,sans-serif'; g.fillStyle = '#c9d6f2';
+  g.fillText('Caught ' + state.caught + ' · best streak ' + state.bestStreak + ' · 75 seconds', 560, 435);
+  g.fillText('Practice game for OpenGame Fest #1 — theme drops 4 Jan 2027', 560, 540);
+  const a = document.createElement('a');
+  a.download = 'sealed-theme-' + state.score + '.png';
+  a.href = c.toDataURL('image/png'); a.click();
+});
+
+// Test hook (used by screenshot/QA scripts; harmless in production).
+window.__sealedTheme = { start, get mode() { return mode; }, get state() { return state; } };
+</script>
+</body>
+</html>
